@@ -1,13 +1,25 @@
+import { deleteConversation, fetchConversation, fetchConversations } from "./api.js";
+import { addMessage, clearMessages, createBotMessage, loadMessages } from "./chat.js";
+import { renderSidebar } from "./sidebar.js";
 import { streamChat } from "./stream.js";
-import { addMessage, createBotMessage } from "./chat.js";
 
 const form = document.getElementById("chat-form");
 const input = document.getElementById("user-input");
 const sendBtn = document.getElementById("send-btn");
+const newChatBtn = document.getElementById("new-chat-btn");
+const chatTitleEl = document.getElementById("chat-title");
+const sidebar = document.getElementById("sidebar");
+const menuBtn = document.getElementById("menu-btn");
+const backdrop = document.getElementById("sidebar-backdrop");
 
-function setLoading(isLoading) {
-  sendBtn.disabled = isLoading;
-  input.disabled = isLoading;
+let activeConversationId = null;
+let conversations = [];
+let isBusy = false;
+
+function setLoading(loading) {
+  isBusy = loading;
+  sendBtn.disabled = loading;
+  input.disabled = loading;
 }
 
 function autoResize() {
@@ -15,11 +27,80 @@ function autoResize() {
   input.style.height = `${input.scrollHeight}px`;
 }
 
+function closeMobileSidebar() {
+  sidebar.classList.remove("open");
+  backdrop.classList.remove("open");
+}
+
+function syncUrl(conversationId) {
+  const url = new URL(window.location.href);
+  if (conversationId) url.searchParams.set("c", conversationId);
+  else url.searchParams.delete("c");
+  window.history.replaceState({}, "", url);
+}
+
+function drawSidebar() {
+  renderSidebar(conversations, activeConversationId, {
+    onSelect: selectConversation,
+    onDelete: removeConversation,
+  });
+}
+
+async function refreshSidebar() {
+  try {
+    conversations = await fetchConversations();
+    drawSidebar();
+  } catch (err) {
+    console.error("Sidebar load failed:", err);
+  }
+}
+
+async function selectConversation(conversationId) {
+  if (isBusy) return;
+  closeMobileSidebar();
+
+  try {
+    const conv = await fetchConversation(conversationId);
+    activeConversationId = conv.id;
+    chatTitleEl.textContent = conv.title;
+    syncUrl(conv.id);
+    loadMessages(conv.messages);
+    drawSidebar();
+  } catch (err) {
+    startNewChat();
+    addMessage("bot", `Error: ${err.message}`, "error");
+  }
+}
+
+async function removeConversation(conversationId) {
+  if (isBusy) return;
+  try {
+    await deleteConversation(conversationId);
+    if (activeConversationId === conversationId) {
+      startNewChat();
+    }
+    await refreshSidebar();
+  } catch (err) {
+    addMessage("bot", `Error: ${err.message}`, "error");
+  }
+}
+
+function startNewChat() {
+  if (isBusy) return;
+  activeConversationId = null;
+  chatTitleEl.textContent = "SGPT ChatBot";
+  syncUrl(null);
+  clearMessages();
+  drawSidebar();
+  closeMobileSidebar();
+  input.focus();
+}
+
 async function handleSubmit(event) {
   event.preventDefault();
 
   const message = input.value.trim();
-  if (!message) return;
+  if (!message || isBusy) return;
 
   addMessage("user", message);
   input.value = "";
@@ -30,14 +111,23 @@ async function handleSubmit(event) {
   let full = "";
 
   try {
-    await streamChat(message, (token) => {
-      full += token;
-      bot.update(full);
+    await streamChat({
+      message,
+      conversationId: activeConversationId,
+      onMeta: (meta) => {
+        activeConversationId = meta.conversation_id;
+        chatTitleEl.textContent = meta.title;
+        syncUrl(meta.conversation_id);
+      },
+      onToken: (token) => {
+        full += token;
+        bot.update(full);
+      },
     });
     bot.finish(full);
+    await refreshSidebar();
   } catch (err) {
     if (full) {
-      // jawab adhoora aa chuka tha to wo rehne dein, error alag dikhayein
       bot.finish(full);
       addMessage("bot", `Error: ${err.message}`, "error");
     } else {
@@ -51,6 +141,13 @@ async function handleSubmit(event) {
 
 form.addEventListener("submit", handleSubmit);
 input.addEventListener("input", autoResize);
+newChatBtn.addEventListener("click", startNewChat);
+
+menuBtn.addEventListener("click", () => {
+  sidebar.classList.toggle("open");
+  backdrop.classList.toggle("open");
+});
+backdrop.addEventListener("click", closeMobileSidebar);
 
 input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -58,3 +155,12 @@ input.addEventListener("keydown", (event) => {
     form.requestSubmit();
   }
 });
+
+// Page load par sidebar aur URL wala chat load karein
+(async function init() {
+  await refreshSidebar();
+  const initialId = new URLSearchParams(window.location.search).get("c");
+  if (initialId) {
+    await selectConversation(initialId);
+  }
+})();

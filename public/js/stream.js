@@ -1,8 +1,11 @@
-export async function streamChat(message, onToken) {
+export async function streamChat({ message, conversationId, onMeta, onToken }) {
   const res = await fetch("/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({
+      message,
+      conversation_id: conversationId || null,
+    }),
   });
 
   if (!res.ok) {
@@ -19,17 +22,17 @@ export async function streamChat(message, onToken) {
     const { value, done } = await reader.read();
     if (done) break;
 
-    // network chunk adhoore event par bhi toot sakta hai, isliye buffer use hota hai
     buffer += decoder.decode(value, { stream: true });
     const events = buffer.split("\n\n");
-    buffer = events.pop(); // aakhri adhoora hissa agle chunk ke liye bacha lo
+    buffer = events.pop();
 
     for (const raw of events) {
       const line = raw.split("\n").find((l) => l.startsWith("data: "));
       if (!line) continue;
 
       const evt = JSON.parse(line.slice(6));
-      if (evt.type === "token") onToken(evt.content);
+      if (evt.type === "meta") onMeta?.(evt);
+      else if (evt.type === "token") onToken?.(evt.content);
       else if (evt.type === "error") throw new Error(evt.message);
       else if (evt.type === "done") return;
     }

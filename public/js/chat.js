@@ -1,21 +1,39 @@
 import { renderMarkdown } from "./markdown.js";
 
 const messagesEl = document.getElementById("messages");
-const emptyStateEl = document.getElementById("empty-state");
 
 function scrollToBottom() {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+function showEmptyState() {
+  messagesEl.innerHTML = `
+    <div class="empty-state" id="empty-state">
+      <h2>Kya poochna chahte hain?</h2>
+      <p>Neeche likhein aur Enter dabayein.</p>
+    </div>
+  `;
+}
+
+export function clearMessages() {
+  showEmptyState();
+}
+
 export function addMessage(role, text, extraClass = "") {
-  emptyStateEl?.remove();
+  document.getElementById("empty-state")?.remove();
 
   const wrapper = document.createElement("div");
   wrapper.className = `message ${role} ${extraClass}`.trim();
 
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = text; // user ka text plain rakhte hain (XSS safe)
+
+  if (role === "bot" && text && !extraClass.includes("error")) {
+    bubble.classList.add("markdown");
+    bubble.innerHTML = renderMarkdown(text);
+  } else {
+    bubble.textContent = text;
+  }
 
   wrapper.appendChild(bubble);
   messagesEl.appendChild(wrapper);
@@ -23,7 +41,18 @@ export function addMessage(role, text, extraClass = "") {
   return wrapper;
 }
 
-// Bot ka message: pehle typing dots, phir stream hote hue Markdown
+export function loadMessages(messages) {
+  messagesEl.innerHTML = "";
+  if (!messages.length) {
+    showEmptyState();
+    return;
+  }
+  for (const msg of messages) {
+    const role = msg.role === "assistant" ? "bot" : "user";
+    addMessage(role, msg.content);
+  }
+}
+
 export function createBotMessage() {
   const wrapper = addMessage("bot", "");
   const bubble = wrapper.querySelector(".bubble");
@@ -40,7 +69,6 @@ export function createBotMessage() {
   };
 
   return {
-    // har token par render karne ke bajaye frame mein ek baar render hota hai
     update(text) {
       latest = text;
       if (!scheduled) {
