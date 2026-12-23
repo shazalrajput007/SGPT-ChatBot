@@ -24,12 +24,14 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok"}
 
-    # Frontend static files: ye hamesha sab se AAKHIR mein mount hon
-    app.mount(
-        "/",
-        StaticFiles(directory=BASE_DIR / "public", html=True),
-        name="public",
-    )
+    # Local par FastAPI public/ serve karega; Vercel par CDN khud serve karta hai
+    public_dir = BASE_DIR / "public"
+    if public_dir.exists():
+        app.mount(
+            "/",
+            StaticFiles(directory=public_dir, html=True),
+            name="public",
+        )
 
     return app
 
