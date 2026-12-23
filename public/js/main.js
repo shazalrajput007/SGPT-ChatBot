@@ -1,5 +1,5 @@
-import { sendMessage } from "./api.js";
-import { addMessage, addTypingIndicator } from "./chat.js";
+import { streamChat } from "./stream.js";
+import { addMessage, createBotMessage } from "./chat.js";
 
 const form = document.getElementById("chat-form");
 const input = document.getElementById("user-input");
@@ -26,15 +26,23 @@ async function handleSubmit(event) {
   autoResize();
   setLoading(true);
 
-  const typing = addTypingIndicator();
+  const bot = createBotMessage();
+  let full = "";
 
   try {
-    const data = await sendMessage(message);
-    typing.remove();
-    addMessage("bot", data.reply);
+    await streamChat(message, (token) => {
+      full += token;
+      bot.update(full);
+    });
+    bot.finish(full);
   } catch (err) {
-    typing.remove();
-    addMessage("bot", `Error: ${err.message}`, "error");
+    if (full) {
+      // jawab adhoora aa chuka tha to wo rehne dein, error alag dikhayein
+      bot.finish(full);
+      addMessage("bot", `Error: ${err.message}`, "error");
+    } else {
+      bot.showError(err.message);
+    }
   } finally {
     setLoading(false);
     input.focus();
@@ -42,11 +50,8 @@ async function handleSubmit(event) {
 }
 
 form.addEventListener("submit", handleSubmit);
-
 input.addEventListener("input", autoResize);
 
-// Enter = send, Shift+Enter = nayi line
-// isComposing check Urdu/IME typing ke dauran galat submit se bachata hai
 input.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
