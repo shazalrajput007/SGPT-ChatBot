@@ -9,7 +9,7 @@ from app.api.deps import get_db
 from app.api.routes import chat as chat_routes
 from app.core.config import get_settings
 
-from app.api.routes import chat as chat_routes
+
 from app.api.routes import conversations as conversations_routes
 
 
