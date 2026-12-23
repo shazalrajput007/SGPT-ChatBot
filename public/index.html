@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SGPT ChatBot</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <h1>SGPT ChatBot</h1>
+    </header>
+
+    <main class="messages" id="messages">
+      <div class="empty-state" id="empty-state">
+        <h2>Kya poochna chahte hain?</h2>
+        <p>Neeche likhein aur Enter dabayein.</p>
+      </div>
+    </main>
+
+    <form class="input-area" id="chat-form">
+      <textarea id="user-input" rows="1" placeholder="Message likhein..."></textarea>
+      <button type="submit" id="send-btn">Send</button>
+    </form>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
