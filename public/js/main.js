@@ -1,6 +1,13 @@
-import { deleteConversation, fetchConversation, fetchConversations } from "./api.js";
+import {
+  deleteConversation,
+  fetchConversation,
+  fetchConversations,
+  fetchMe,
+  logout,
+  redirectToLogin,
+} from "./api.js";
 import { addMessage, clearMessages, createBotMessage, loadMessages } from "./chat.js";
-import { renderSidebar } from "./sidebar.js";
+import { renderSidebar, renderUserFooter } from "./sidebar.js";
 import { streamChat } from "./stream.js";
 
 const form = document.getElementById("chat-form");
@@ -96,6 +103,15 @@ function startNewChat() {
   input.focus();
 }
 
+
+async function handleLogout() {
+  try {
+    await logout();
+  } finally {
+    redirectToLogin();
+  }
+}
+
 async function handleSubmit(event) {
   event.preventDefault();
 
@@ -158,6 +174,14 @@ input.addEventListener("keydown", (event) => {
 
 // Page load par sidebar aur URL wala chat load karein
 (async function init() {
+  let user;
+  try {
+    user = await fetchMe();
+  } catch {
+    return; // 401 par api.js khud login page par bhej deta hai
+  }
+  renderUserFooter(user, handleLogout);
+
   await refreshSidebar();
   const initialId = new URLSearchParams(window.location.search).get("c");
   if (initialId) {

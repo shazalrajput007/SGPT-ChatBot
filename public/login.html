@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login | SGPT ChatBot</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <main class="login-page">
+    <div class="login-card">
+      <h1>SGPT ChatBot</h1>
+      <p>Chat shuru karne ke liye login karein</p>
+      <a class="google-btn" href="/api/auth/google/login">Continue with Google</a>
+      <p class="login-error" id="login-error" hidden></p>
+    </div>
+  </main>
+
+  <script>
+    const errors = {
+      oauth_failed: "Google login nakam raha. Dobara koshish karein.",
+      email_not_verified: "Aapka Google email verified nahi hai.",
+    };
+    const code = new URLSearchParams(location.search).get("error");
+    if (code) {
+      const el = document.getElementById("login-error");
+      el.textContent = errors[code] || "Login mein masla aaya.";
+      el.hidden = false;
+    }
+  </script>
+</body>
+</html>

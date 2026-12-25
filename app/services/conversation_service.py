@@ -9,43 +9,53 @@ from app.models.message import Message
 
 
 def make_title(first_message: str) -> str:
-    """Pehle message se short sidebar title banata hai."""
     clean = " ".join(first_message.strip().split())
     if len(clean) <= 50:
         return clean or "New chat"
     return clean[:47].rstrip() + "..."
 
 
-def list_conversations(db: Session, limit: int = 50) -> list[Conversation]:
+def list_conversations(db: Session, user_id: uuid.UUID, limit: int = 50) -> list[Conversation]:
     stmt = (
         select(Conversation)
+        .where(Conversation.user_id == user_id)
         .order_by(desc(Conversation.updated_at))
         .limit(limit)
     )
     return list(db.scalars(stmt).all())
 
 
-def get_conversation(db: Session, conversation_id: uuid.UUID) -> Conversation | None:
+def get_conversation(
+    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID
+) -> Conversation | None:
     stmt = (
         select(Conversation)
         .options(selectinload(Conversation.messages))
-        .where(Conversation.id == conversation_id)
+        .where(Conversation.id == conversation_id, Conversation.user_id == user_id)
     )
     return db.scalar(stmt)
 
 
-def create_conversation(db: Session, title: str = "New chat") -> Conversation:
-    conv = Conversation(title=title)
+def create_conversation(db: Session, user_id: uuid.UUID, title: str = "New chat") -> Conversation:
+    conv = Conversation(user_id=user_id, title=title)
     db.add(conv)
     db.commit()
     db.refresh(conv)
     return conv
 
 
+def _get_owned(db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID) -> Conversation | None:
+    return db.scalar(
+        select(Conversation).where(
+            Conversation.id == conversation_id, Conversation.user_id == user_id
+        )
+    )
+
+
 def update_conversation_title(
-    db: Session, conversation_id: uuid.UUID, title: str
+    db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID, title: str
 ) -> Conversation | None:
-    conv = db.get(Conversation, conversation_id)
+    conv = _get_owned(db, conversation_id, user_id)
     if not conv:
         return None
     conv.title = title.strip()
@@ -55,8 +65,8 @@ def update_conversation_title(
     return conv
 
 
-def delete_conversation(db: Session, conversation_id: uuid.UUID) -> bool:
-    conv = db.get(Conversation, conversation_id)
+def delete_conversation(db: Session, conversation_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    conv = _get_owned(db, conversation_id, user_id)
     if not conv:
         return False
     db.delete(conv)
@@ -71,12 +81,7 @@ def add_message(
     content: str,
     model: str | None = None,
 ) -> Message:
-    msg = Message(
-        conversation_id=conversation_id,
-        role=role,
-        content=content,
-        model=model,
-    )
+    msg = Message(conversation_id=conversation_id, role=role, content=content, model=model)
     db.add(msg)
 
     conv = db.get(Conversation, conversation_id)
@@ -98,5 +103,5 @@ def get_recent_messages(
         .limit(limit)
     )
     rows = list(db.scalars(stmt).all())
-    rows.reverse()  # purane se naye order mein
+    rows.reverse()
     return rows

@@ -17,16 +17,31 @@ class Settings(BaseSettings):
     # Neon Postgres
     DATABASE_URL: str | None = None
 
+    # Auth
+    SECRET_KEY: str
+    BASE_URL: str = "http://127.0.0.1:8000"
+    GOOGLE_CLIENT_ID: str | None = None
+    GOOGLE_CLIENT_SECRET: str | None = None
+    JWT_EXPIRE_DAYS: int = 7
+
     @field_validator("DATABASE_URL")
     @classmethod
     def use_psycopg3_driver(cls, value: str | None) -> str | None:
-        # Neon "postgresql://" deta hai; SQLAlchemy ko driver ka naam chahiye
         if not value:
             return value
         for prefix in ("postgres://", "postgresql://"):
             if value.startswith(prefix):
                 return value.replace(prefix, "postgresql+psycopg://", 1)
         return value
+
+    @property
+    def base_url(self) -> str:
+        return self.BASE_URL.rstrip("/")
+
+    @property
+    def cookie_secure(self) -> bool:
+        # HTTPS (Vercel) par Secure cookie, local http par nahi
+        return self.base_url.startswith("https://")
 
 
 @lru_cache

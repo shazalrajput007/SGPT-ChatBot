@@ -37,3 +37,30 @@ export function renderSidebar(conversations, activeId, { onSelect, onDelete }) {
     listEl.appendChild(item);
   }
 }
+
+export function renderUserFooter(user, onLogout) {
+  const footer = document.getElementById("sidebar-footer");
+  footer.innerHTML = "";
+
+  if (user.avatar_url) {
+    const img = document.createElement("img");
+    img.className = "user-avatar";
+    img.src = user.avatar_url;
+    img.alt = "";
+    img.referrerPolicy = "no-referrer"; // Google ki avatar images ke liye zaroori
+    footer.appendChild(img);
+  }
+
+  const name = document.createElement("span");
+  name.className = "user-name";
+  name.textContent = user.name || user.email;
+  name.title = user.email;
+  footer.appendChild(name);
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "logout-btn";
+  btn.textContent = "Logout";
+  btn.addEventListener("click", onLogout);
+  footer.appendChild(btn);
+}

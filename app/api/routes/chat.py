@@ -1,10 +1,11 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
+from app.api.deps import get_current_user_id
 from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.llm.providers import get_chat_model
@@ -22,16 +23,14 @@ SYSTEM_PROMPT = (
 )
 
 
-def _prepare_turn(conversation_id: uuid.UUID | None, user_text: str):
-    """Conversation load/create karta hai, user message save karta hai, aur LLM history banata hai."""
-    SessionLocal = get_session_factory()
-    with SessionLocal() as db:
+def _prepare_turn(user_id: uuid.UUID, conversation_id: uuid.UUID | None, user_text: str):
+    with get_session_factory()() as db:
         if conversation_id is None:
             conv = conversation_service.create_conversation(
-                db, title=conversation_service.make_title(user_text)
+                db, user_id, title=conversation_service.make_title(user_text)
             )
         else:
-            conv = conversation_service.get_conversation(db, conversation_id)
+            conv = conversation_service.get_conversation(db, conversation_id, user_id)
             if not conv:
                 raise HTTPException(status_code=404, detail="Conversation nahi mili")
 
@@ -49,21 +48,17 @@ def _prepare_turn(conversation_id: uuid.UUID | None, user_text: str):
 
 
 def _save_assistant_reply(conversation_id: uuid.UUID, content: str, model_name: str):
-    SessionLocal = get_session_factory()
-    with SessionLocal() as db:
+    with get_session_factory()() as db:
         conversation_service.add_message(
-            db,
-            conversation_id=conversation_id,
-            role="assistant",
-            content=content,
-            model=model_name,
+            db, conversation_id=conversation_id, role="assistant",
+            content=content, model=model_name,
         )
 
 
 @router.post("", response_model=ChatResponse)
-def chat(payload: ChatRequest):
+def chat(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_user_id)):
     settings = get_settings()
-    conv_id, _, lc_messages = _prepare_turn(payload.conversation_id, payload.message)
+    conv_id, _, lc_messages = _prepare_turn(user_id, payload.conversation_id, payload.message)
 
     try:
         result = get_chat_model().invoke(lc_messages)
@@ -77,24 +72,22 @@ def chat(payload: ChatRequest):
 
 
 @router.post("/stream")
-async def chat_stream(payload: ChatRequest):
+async def chat_stream(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_user_id)):
     settings = get_settings()
     conv_id, conv_title, lc_messages = _prepare_turn(
-        payload.conversation_id, payload.message
+        user_id, payload.conversation_id, payload.message
     )
 
     async def event_generator():
         full_reply: list[str] = []
         try:
-            # Frontend ko foran conversation_id aur title bhej dein
             yield sse_event({
                 "type": "meta",
                 "conversation_id": str(conv_id),
                 "title": conv_title,
             })
 
-            model = get_chat_model()
-            async for chunk in model.astream(lc_messages):
+            async for chunk in get_chat_model().astream(lc_messages):
                 text = chunk.content if isinstance(chunk.content, str) else ""
                 if text:
                     full_reply.append(text)
@@ -112,8 +105,5 @@ async def chat_stream(payload: ChatRequest):
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache, no-transform",
-            "X-Accel-Buffering": "no",
-        },
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )

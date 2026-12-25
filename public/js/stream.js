@@ -1,3 +1,5 @@
+import { redirectToLogin } from "./api.js";
+
 export async function streamChat({ message, conversationId, onMeta, onToken }) {
   const res = await fetch("/api/chat/stream", {
     method: "POST",
@@ -7,6 +9,11 @@ export async function streamChat({ message, conversationId, onMeta, onToken }) {
       conversation_id: conversationId || null,
     }),
   });
+
+  if (res.status === 401) {
+    redirectToLogin();
+    throw new Error("Login zaroori hai");
+  }
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
