@@ -6,9 +6,11 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from app.api.deps import get_current_user_id
-from app.core.config import get_settings
+
 from app.db.session import get_session_factory
-from app.llm.providers import get_chat_model
+from app.llm.providers import extract_text, get_chat_model
+from app.llm.registry import ModelSpec, resolve_model
+
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services import conversation_service
 from app.utils.sse import sse_event
@@ -21,6 +23,12 @@ SYSTEM_PROMPT = (
     "Tum ek madadgar AI assistant ho. User jis zaban mein poochhe usi mein jawab do. "
     "Jawab Markdown format mein do, aur code hamesha language ke sath code block mein likho."
 )
+
+def _resolve_or_400(model_id: str | None) -> ModelSpec:
+    spec = resolve_model(model_id)
+    if not spec:
+        raise HTTPException(status_code=400, detail="Ye model available nahi hai")
+    return spec
 
 
 def _prepare_turn(user_id: uuid.UUID, conversation_id: uuid.UUID | None, user_text: str):
@@ -57,23 +65,23 @@ def _save_assistant_reply(conversation_id: uuid.UUID, content: str, model_name: 
 
 @router.post("", response_model=ChatResponse)
 def chat(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_user_id)):
-    settings = get_settings()
+    spec = _resolve_or_400(payload.model)
     conv_id, _, lc_messages = _prepare_turn(user_id, payload.conversation_id, payload.message)
 
     try:
-        result = get_chat_model().invoke(lc_messages)
-    except Exception as exc:
+        result = get_chat_model(spec).invoke(lc_messages)
+    except Exception:
         logger.exception("LLM call failed")
-        raise HTTPException(status_code=502, detail=f"LLM provider se jawab nahi aaya: {exc}")
+        raise HTTPException(status_code=502, detail="Model se jawab nahi aaya")
 
-    reply = result.content if isinstance(result.content, str) else str(result.content)
-    _save_assistant_reply(conv_id, reply, settings.GROQ_MODEL)
-    return ChatResponse(reply=reply, model=settings.GROQ_MODEL, conversation_id=conv_id)
+    reply = extract_text(result.content)
+    _save_assistant_reply(conv_id, reply, spec.id)
+    return ChatResponse(reply=reply, model=spec.id, conversation_id=conv_id)
 
 
 @router.post("/stream")
 async def chat_stream(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_user_id)):
-    settings = get_settings()
+    spec = _resolve_or_400(payload.model)
     conv_id, conv_title, lc_messages = _prepare_turn(
         user_id, payload.conversation_id, payload.message
     )
@@ -85,17 +93,18 @@ async def chat_stream(payload: ChatRequest, user_id: uuid.UUID = Depends(get_cur
                 "type": "meta",
                 "conversation_id": str(conv_id),
                 "title": conv_title,
+                "model": spec.id,
             })
 
-            async for chunk in get_chat_model().astream(lc_messages):
-                text = chunk.content if isinstance(chunk.content, str) else ""
+            async for chunk in get_chat_model(spec).astream(lc_messages):
+                text = extract_text(chunk.content)
                 if text:
                     full_reply.append(text)
                     yield sse_event({"type": "token", "content": text})
 
             reply_text = "".join(full_reply)
             if reply_text:
-                _save_assistant_reply(conv_id, reply_text, settings.GROQ_MODEL)
+                _save_assistant_reply(conv_id, reply_text, spec.id)
 
             yield sse_event({"type": "done"})
         except Exception:

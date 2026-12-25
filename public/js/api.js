@@ -38,3 +38,7 @@ export function fetchConversation(conversationId) {
 export function deleteConversation(conversationId) {
   return request(`/api/conversations/${conversationId}`, { method: "DELETE" });
 }
+
+export function fetchModels() {
+  return request("/api/models");
+}

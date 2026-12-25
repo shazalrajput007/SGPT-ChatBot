@@ -452,3 +452,16 @@ body {
   margin: 16px 0 0 !important;
   color: var(--danger) !important;
 }
+
+
+.model-select {
+  margin-left: auto;
+  max-width: 200px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}

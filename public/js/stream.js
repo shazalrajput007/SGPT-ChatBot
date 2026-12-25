@@ -1,24 +1,28 @@
-import { redirectToLogin } from "./api.js";
-
-export async function streamChat({ message, conversationId, onMeta, onToken }) {
+export async function streamChat({ message, conversationId, model, onMeta, onToken }) {
   const res = await fetch("/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message,
-      conversation_id: conversationId || null,
+      conversation_id: conversationId,
+      model,
     }),
   });
 
   if (res.status === 401) {
-    redirectToLogin();
-    throw new Error("Login zaroori hai");
+    window.location.href = "/login.html";
+    throw new Error("Unauthorized");
   }
 
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    const detail = typeof data.detail === "string" ? data.detail : `Server error (${res.status})`;
-    throw new Error(detail);
+  if (!res.ok || !res.body) {
+    let msg = `Request failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data.detail) msg = data.detail;
+    } catch {
+      // ignore non-json error body
+    }
+    throw new Error(msg);
   }
 
   const reader = res.body.getReader();
@@ -30,18 +34,33 @@ export async function streamChat({ message, conversationId, onMeta, onToken }) {
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split("\n\n");
-    buffer = events.pop();
 
-    for (const raw of events) {
-      const line = raw.split("\n").find((l) => l.startsWith("data: "));
-      if (!line) continue;
+    const parts = buffer.split(/\r?\n\r?\n/);
+    buffer = parts.pop() ?? "";
 
-      const evt = JSON.parse(line.slice(6));
-      if (evt.type === "meta") onMeta?.(evt);
-      else if (evt.type === "token") onToken?.(evt.content);
-      else if (evt.type === "error") throw new Error(evt.message);
-      else if (evt.type === "done") return;
+    for (const rawEvent of parts) {
+      let eventType = "";
+      const dataLines = [];
+
+      for (const line of rawEvent.split(/\r?\n/)) {
+        if (line.startsWith("event:")) {
+          eventType = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+
+      if (dataLines.length === 0) continue;
+      const payload = JSON.parse(dataLines.join("\n"));
+      const type = payload.type || eventType;
+
+      if (type === "meta") {
+        onMeta?.(payload);
+      } else if (type === "token") {
+        onToken?.(payload.content ?? payload.text ?? "");
+      } else if (type === "error") {
+        throw new Error(payload.message || payload.detail || "Streaming error");
+      }
     }
   }
 }

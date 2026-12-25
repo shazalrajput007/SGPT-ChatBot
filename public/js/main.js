@@ -3,6 +3,7 @@ import {
   fetchConversation,
   fetchConversations,
   fetchMe,
+  fetchModels,
   logout,
   redirectToLogin,
 } from "./api.js";
@@ -18,10 +19,12 @@ const chatTitleEl = document.getElementById("chat-title");
 const sidebar = document.getElementById("sidebar");
 const menuBtn = document.getElementById("menu-btn");
 const backdrop = document.getElementById("sidebar-backdrop");
+const modelSelect = document.getElementById("model-select");
 
 let activeConversationId = null;
 let conversations = [];
 let isBusy = false;
+let selectedModel = null;
 
 function setLoading(loading) {
   isBusy = loading;
@@ -103,6 +106,28 @@ function startNewChat() {
   input.focus();
 }
 
+async function initModels() {
+  try {
+    const data = await fetchModels();
+    modelSelect.innerHTML = "";
+    for (const m of data.models) {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.label;
+      modelSelect.appendChild(opt);
+    }
+    const saved = localStorage.getItem("model");
+    selectedModel = data.models.some((m) => m.id === saved) ? saved : data.default;
+    modelSelect.value = selectedModel;
+  } catch (err) {
+    console.error("Models load failed:", err);
+  }
+}
+
+modelSelect.addEventListener("change", () => {
+  selectedModel = modelSelect.value;
+  localStorage.setItem("model", selectedModel);
+});
 
 async function handleLogout() {
   try {
@@ -130,6 +155,7 @@ async function handleSubmit(event) {
     await streamChat({
       message,
       conversationId: activeConversationId,
+      model: selectedModel,
       onMeta: (meta) => {
         activeConversationId = meta.conversation_id;
         chatTitleEl.textContent = meta.title;
@@ -172,7 +198,7 @@ input.addEventListener("keydown", (event) => {
   }
 });
 
-// Page load par sidebar aur URL wala chat load karein
+// Page load par user, models, sidebar aur URL wala chat load karein
 (async function init() {
   let user;
   try {
@@ -182,7 +208,7 @@ input.addEventListener("keydown", (event) => {
   }
   renderUserFooter(user, handleLogout);
 
-  await refreshSidebar();
+  await Promise.all([initModels(), refreshSidebar()]);
   const initialId = new URLSearchParams(window.location.search).get("c");
   if (initialId) {
     await selectConversation(initialId);

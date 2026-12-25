@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str
     GROQ_MODEL: str = "openai/gpt-oss-120b"
 
+    # Cohere
+    COHERE_API_KEY: str | None = None
+
     # Neon Postgres
     DATABASE_URL: str | None = None
 
