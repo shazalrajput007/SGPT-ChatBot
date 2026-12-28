@@ -4,13 +4,22 @@ from app.core.config import get_settings
 from app.llm.registry import ModelSpec
 
 
-def get_chat_model(spec: ModelSpec, temperature: float = 0.7) -> BaseChatModel:
+def get_chat_model(
+    spec: ModelSpec,
+    temperature: float = 0.7,
+    disable_streaming: str | bool = False,
+) -> BaseChatModel:
     s = get_settings()
 
     # Import andar hai taake kisi package ya key ki kami se poori app crash na ho
     if spec.provider == "groq":
         from langchain_groq import ChatGroq
-        return ChatGroq(model=spec.name, api_key=s.GROQ_API_KEY, temperature=temperature)
+        return ChatGroq(
+            model=spec.name,
+            api_key=s.GROQ_API_KEY,
+            temperature=temperature,
+            disable_streaming=disable_streaming,
+        )
 
     if spec.provider == "cohere":
         from langchain_cohere import ChatCohere

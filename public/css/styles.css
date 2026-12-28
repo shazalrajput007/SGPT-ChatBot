@@ -465,3 +465,18 @@ body {
   font: inherit;
   font-size: 13px;
 }
+
+.search-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #b4b4b4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tool-status {
+  color: #b4b4b4;
+  font-size: 0.9rem;
+  font-style: italic;
+}

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # Cohere
     COHERE_API_KEY: str | None = None
 
+    #Tavily
+    TAVILY_API_KEY: str = ""
+
     # Neon Postgres
     DATABASE_URL: str | None = None
 

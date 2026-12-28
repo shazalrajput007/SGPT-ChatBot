@@ -80,6 +80,14 @@ export function createBotMessage() {
       latest = text;
       paint();
     },
+    setStatus(message) {
+      if (latest) return;
+      bubble.innerHTML = "";
+      const el = document.createElement("div");
+      el.className = "tool-status";
+      el.textContent = message;
+      bubble.appendChild(el);
+    },
     showError(message) {
       bubble.textContent = `Error: ${message}`;
       wrapper.classList.add("error");

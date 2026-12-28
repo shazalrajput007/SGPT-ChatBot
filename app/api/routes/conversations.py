@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user_id, get_db
+from app.llm.graph import delete_checkpoints
 from app.schemas.conversation import (
     ConversationDetailOut,
     ConversationOut,
@@ -57,4 +58,5 @@ def delete_conversation(
 ):
     if not conversation_service.delete_conversation(db, conversation_id, user_id):
         raise HTTPException(status_code=404, detail="Conversation nahi mili")
+    delete_checkpoints(conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

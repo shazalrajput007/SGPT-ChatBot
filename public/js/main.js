@@ -20,6 +20,7 @@ const sidebar = document.getElementById("sidebar");
 const menuBtn = document.getElementById("menu-btn");
 const backdrop = document.getElementById("sidebar-backdrop");
 const modelSelect = document.getElementById("model-select");
+const searchToggle = document.getElementById("search-toggle");
 
 let activeConversationId = null;
 let conversations = [];
@@ -156,6 +157,8 @@ async function handleSubmit(event) {
       message,
       conversationId: activeConversationId,
       model: selectedModel,
+      webSearch: searchToggle.checked,
+      onStatus: (msg) => bot.setStatus(msg),
       onMeta: (meta) => {
         activeConversationId = meta.conversation_id;
         chatTitleEl.textContent = meta.title;

@@ -1,4 +1,4 @@
-export async function streamChat({ message, conversationId, model, onMeta, onToken }) {
+export async function streamChat({ message, conversationId, model, webSearch, onMeta, onToken, onStatus }) {
   const res = await fetch("/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -6,6 +6,7 @@ export async function streamChat({ message, conversationId, model, onMeta, onTok
       message,
       conversation_id: conversationId,
       model,
+      web_search: webSearch,
     }),
   });
 
@@ -56,6 +57,8 @@ export async function streamChat({ message, conversationId, model, onMeta, onTok
 
       if (type === "meta") {
         onMeta?.(payload);
+      } else if (type === "status") {
+        onStatus?.(payload.message);
       } else if (type === "token") {
         onToken?.(payload.content ?? payload.text ?? "");
       } else if (type === "error") {
