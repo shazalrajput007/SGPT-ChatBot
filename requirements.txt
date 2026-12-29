@@ -43,6 +43,7 @@ meteorjson==3.13.0
 opentelemetry-api==1.46.2
 ormsgpack==1.13.1
 packaging==26.4
+pgvector==0.5.1
 psycopg==3.3.10
 psycopg-binary==3.3.10
 psycopg-pool==3.3.4
