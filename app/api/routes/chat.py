@@ -14,6 +14,9 @@ from app.llm.registry import ModelSpec, resolve_model
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services import conversation_service
 from app.utils.sse import sse_event
+from starlette.background import BackgroundTask
+
+from app.services import memory_service
 
 logger = logging.getLogger(__name__)
 
@@ -102,10 +105,11 @@ def chat_stream(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_u
                 "model": spec.id,
             })
 
-            with PostgresSaver.from_conn_string(checkpoint_url()) as saver:
-                graph = build_graph(spec, payload.web_search, saver)
+            memories = memory_service.relevant_memories(user_id, payload.message)
 
-                # Naya thread: DB history se seed. Purana thread: sirf naya message.
+            with PostgresSaver.from_conn_string(checkpoint_url()) as saver:
+                graph = build_graph(spec, payload.web_search, saver, memories)
+
                 is_new_thread = saver.get_tuple(thread) is None
                 inputs = lc_messages[1:] if is_new_thread else [lc_messages[-1]]
 
@@ -146,4 +150,6 @@ def chat_stream(payload: ChatRequest, user_id: uuid.UUID = Depends(get_current_u
         event_generator(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+        # Response bhejne ke baad chalega, UI ko intezar nahi karna parta
+        background=BackgroundTask(memory_service.remember_from_turn, user_id, payload.message),
     )

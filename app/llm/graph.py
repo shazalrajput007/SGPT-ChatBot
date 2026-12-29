@@ -1,18 +1,16 @@
 from datetime import date
+import logging
+import uuid
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage, trim_messages
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from app.core.config import get_settings
 from app.llm.providers import get_chat_model
 from app.llm.tools import web_search
-
-
-import logging
-import uuid
-from langgraph.checkpoint.postgres import PostgresSaver
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +60,7 @@ def _sanitize_history(messages: list) -> list:
     return final
 
 
-def build_graph(spec, use_search: bool, checkpointer):
+def build_graph(spec, use_search: bool, checkpointer, memories: list[str] | None = None):
     tools = [web_search] if use_search and spec.id not in NO_TOOL_MODELS else []
 
     if tools and spec.provider == "groq":
@@ -93,8 +91,17 @@ def build_graph(spec, use_search: bool, checkpointer):
             allow_partial=False,
         )
         history = _sanitize_history(history)
+
+        memory_block = ""
+        if memories:
+            memory_block = (
+                "\n\nUser ke bare mein yaad rakhi hui baatein "
+                "(sirf tab use karo jab sawal se relevant hon, warna ignore karo):\n"
+                + "\n".join(f"- {m}" for m in memories)
+            )
+
         system = SystemMessage(
-            content=f"{SYSTEM_PROMPT}\nAaj ki date: {date.today():%d %B %Y}."
+            content=f"{SYSTEM_PROMPT}\nAaj ki date: {date.today():%d %B %Y}.{memory_block}"
         )
         return {"messages": [active_llm.invoke([system, *history], config)]}
 
@@ -110,9 +117,6 @@ def build_graph(spec, use_search: bool, checkpointer):
         g.add_edge("agent", END)
 
     return g.compile(checkpointer=checkpointer)
-
-
-
 
 
 def delete_checkpoints(conversation_id: uuid.UUID) -> None:

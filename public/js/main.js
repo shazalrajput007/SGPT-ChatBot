@@ -1,8 +1,11 @@
 import {
+  deleteAllMemories,
   deleteConversation,
+  deleteMemory,
   fetchConversation,
   fetchConversations,
   fetchMe,
+  fetchMemories,
   fetchModels,
   logout,
   redirectToLogin,
@@ -20,6 +23,11 @@ const sidebar = document.getElementById("sidebar");
 const menuBtn = document.getElementById("menu-btn");
 const backdrop = document.getElementById("sidebar-backdrop");
 const modelSelect = document.getElementById("model-select");
+const memoryBtn = document.getElementById("memory-btn");
+const memoryDialog = document.getElementById("memory-dialog");
+const memoryList = document.getElementById("memory-list");
+const memoryClose = document.getElementById("memory-close");
+const memoryClear = document.getElementById("memory-clear");
 const searchToggle = document.getElementById("search-toggle");
 
 let activeConversationId = null;
@@ -128,6 +136,50 @@ async function initModels() {
 modelSelect.addEventListener("change", () => {
   selectedModel = modelSelect.value;
   localStorage.setItem("model", selectedModel);
+});
+
+async function renderMemories() {
+  memoryList.innerHTML = "";
+  try {
+    const items = await fetchMemories();
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "memory-empty";
+      li.textContent = "Abhi koi memory save nahi hai.";
+      memoryList.appendChild(li);
+      return;
+    }
+    for (const m of items) {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.textContent = m.content;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "🗑";
+      del.addEventListener("click", async () => {
+        await deleteMemory(m.id);
+        await renderMemories();
+      });
+      li.append(span, del);
+      memoryList.appendChild(li);
+    }
+  } catch (err) {
+    console.error("Memories load failed:", err);
+  }
+}
+
+memoryBtn.addEventListener("click", async () => {
+  closeMobileSidebar();
+  memoryDialog.showModal();
+  await renderMemories();
+});
+
+memoryClose.addEventListener("click", () => memoryDialog.close());
+
+memoryClear.addEventListener("click", async () => {
+  if (!confirm("Saari memories delete kar dein?")) return;
+  await deleteAllMemories();
+  await renderMemories();
 });
 
 async function handleLogout() {

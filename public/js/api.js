@@ -42,3 +42,15 @@ export function deleteConversation(conversationId) {
 export function fetchModels() {
   return request("/api/models");
 }
+
+export function fetchMemories() {
+  return request("/api/memories");
+}
+
+export function deleteMemory(id) {
+  return request(`/api/memories/${id}`, { method: "DELETE" });
+}
+
+export function deleteAllMemories() {
+  return request("/api/memories", { method: "DELETE" });
+}

@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     # Cohere
     COHERE_API_KEY: str | None = None
 
+    #cohere Embeddings
+    COHERE_EMBED_MODEL: str = "embed-multilingual-v3.0"
+
     #Tavily
     TAVILY_API_KEY: str = ""
 
